@@ -27,7 +27,7 @@
     <div class="grid grid-cols-3 gap-4 mb-6">
         <div class="bg-neutral-900 rounded-lg p-4 border border-neutral-800">
             <div class="text-2xl font-semibold">{{.Run.PodCount}}</div>
-            <div class="text-xs text-neutral-500 uppercase tracking-wider">Pods Checked</div>
+            <div class="text-xs text-neutral-500 uppercase tracking-wider">Services Checked</div>
         </div>
         <div class="bg-neutral-900 rounded-lg p-4 border border-neutral-800">
             <div class="text-2xl font-semibold {{if gt .Run.ErrorCount 0}}text-red-400{{end}}">{{.Run.ErrorCount}}</div>
@@ -57,7 +57,7 @@
             {{range .Fixes}}
             <div class="bg-neutral-900 rounded-lg p-4 border border-neutral-800">
                 <div class="flex items-start justify-between mb-2">
-                    <div class="font-medium">{{.PodName}}</div>
+                    <div class="font-medium">{{.PodName}}</div><!-- Service/Pod name -->
                     {{if eq .Status "success"}}
                     <span class="text-xs px-2 py-0.5 bg-emerald-500/10 text-emerald-500 rounded">Fixed</span>
                     {{else if eq .Status "failed"}}

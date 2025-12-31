@@ -1,6 +1,8 @@
 # Clopus Watcher
 
-A Kubernetes-native Claude Code watcher that monitors pods, detects errors, and applies hotfixes directly, or just writes a report on its findings.
+A Claude Code-powered watcher that monitors services, detects errors, and applies hotfixes directly, or just writes a report on its findings.
+
+**Supports both Kubernetes and Google Cloud Run.**
 
 ## Overview
 
@@ -72,4 +74,140 @@ kubectl create secret generic claude-credentials \
 
 # 4. Deploy
 ./scripts/deploy.sh
+```
+
+---
+
+## Cloud Run Deployment
+
+Clopus Watcher can also monitor Google Cloud Run services. Instead of Kubernetes pods, it monitors Cloud Run services, revisions, and instances.
+
+### What Cloud Run Watcher Does
+
+1. Lists all Cloud Run services in a region
+2. Checks service and revision health status
+3. Reads Cloud Logging for errors (startup failures, OOM, timeouts)
+4. In autonomous mode: rolls back to healthy revisions or updates configuration
+5. Records all findings to SQLite & provides a report
+
+### Prerequisites (Cloud Run)
+
+- Google Cloud project with Cloud Run services
+- `gcloud` CLI installed and authenticated
+- Anthropic API key
+
+### Quick Start (Cloud Run)
+
+```bash
+# Set your project and API key
+export PROJECT_ID="your-gcp-project"
+export ANTHROPIC_API_KEY="sk-ant-xxxxx"
+
+# Optional: customize region and mode
+export REGION="us-central1"
+export WATCHER_MODE="report"  # or "autonomous"
+
+# Deploy the watcher as a Cloud Run Job
+./cloudrun/deploy-watcher.sh
+
+# Deploy the dashboard (optional)
+./cloudrun/deploy-dashboard.sh
+```
+
+### Cloud Run Configuration
+
+| Environment Variable | Description | Default |
+|---------------------|-------------|---------|
+| `GCP_PROJECT` | GCP project to monitor | Current gcloud project |
+| `GCP_REGION` | Region to monitor | `us-central1` |
+| `WATCHER_MODE` | Mode: `autonomous` or `report` | `report` |
+| `ANTHROPIC_API_KEY` | Claude API key | - |
+| `SQLITE_PATH` | Path to SQLite database | `/data/watcher.db` |
+
+### Cloud Run Watcher Modes
+
+**Report Mode** (recommended for production):
+- Detects issues but does NOT apply fixes
+- Records findings with recommendations
+- Safe for any environment
+
+**Autonomous Mode** (use with caution):
+- Detects issues AND applies fixes
+- Can rollback to healthy revisions
+- Can update service configuration (memory, timeout, concurrency)
+- Requires `roles/run.developer` permission
+
+### Building Images Locally
+
+```bash
+# Build watcher image (Cloud Run version)
+docker build -f Dockerfile.watcher-cloudrun -t clopus-watcher-cloudrun .
+
+# Build dashboard image
+docker build -f Dockerfile.dashboard -t clopus-watcher-dashboard .
+```
+
+### Running the Watcher Manually
+
+```bash
+# Execute the Cloud Run Job manually
+gcloud run jobs execute clopus-watcher --region=$REGION --project=$PROJECT_ID
+
+# View execution logs
+gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=clopus-watcher" \
+  --limit=100 --project=$PROJECT_ID
+```
+
+### Cloud Run Issues Detected
+
+The watcher can detect and report on:
+
+- Container startup failures
+- Port configuration issues
+- Memory limit exceeded (OOMKilled)
+- Request timeouts
+- Cold start problems
+- Secret/environment variable issues
+- Image pull failures
+- VPC connector issues
+- Scaling and concurrency problems
+
+### IAM Permissions Required
+
+The watcher service account needs these roles:
+
+| Role | Purpose |
+|------|---------|
+| `roles/run.viewer` | List and describe Cloud Run services |
+| `roles/run.developer` | Update services (autonomous mode only) |
+| `roles/logging.viewer` | Read Cloud Logging |
+| `roles/secretmanager.secretAccessor` | Access Anthropic API key |
+
+---
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  Kubernetes Cluster / GCP Cloud Run                            │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  ┌──────────────────────┐         ┌──────────────────────────┐ │
+│  │  Watcher             │         │  Dashboard               │ │
+│  │  (CronJob / Job)     │         │  (Deployment / Service)  │ │
+│  │                      │         │                          │ │
+│  │  • Check services    │         │  • HTTP Server           │ │
+│  │  • Read logs         │         │  • View runs & fixes     │ │
+│  │  • Apply fixes       │         │  • HTMX live updates     │ │
+│  │  • Claude Code       │         │                          │ │
+│  └──────────┬───────────┘         └──────────┬───────────────┘ │
+│             │                                 │                 │
+│             └────────────┬────────────────────┘                 │
+│                          │                                      │
+│                  ┌───────▼─────────┐                           │
+│                  │   SQLite DB     │                           │
+│                  │   (PVC/GCS)     │                           │
+│                  └─────────────────┘                           │
+│                                                                 │
+└─────────────────────────────────────────────────────────────────┘
 ```
